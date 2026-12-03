@@ -6,7 +6,7 @@ import AppKit
 struct Dashboard: View {
     @EnvironmentObject var model: AppModel
     @State private var showConnection = false
-    @State private var workspace = 0
+    @State private var workspace = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,7 +14,7 @@ struct Dashboard: View {
                 Label("TrioPC", systemImage: "circle.hexagongrid.fill").font(DeskTheme.identity)
                 Spacer()
                 Picker("Workspace", selection: $workspace) {
-                    Text("Glucose").tag(0); Text("Bolus").tag(1); Text("Command lab").tag(2)
+                    Text("Bolus").tag(1); Text("Glucose").tag(0); Text("Command lab").tag(2)
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 300)
                 Spacer()
                 Button { showConnection = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -27,7 +27,7 @@ struct Dashboard: View {
                         Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DeskTheme.warning)
                     }
                     if workspace == 2 { CommandLab() }
-                    else if workspace == 1 { StockBolusPanel() }
+                    else if workspace == 1 { StockBolusPanel(openConnection: { showConnection = true }) }
                     else { overview }
                 }.frame(maxWidth: 1000, alignment: .leading).padding(28).frame(maxWidth: .infinity)
             }
@@ -333,6 +333,7 @@ struct CommandLab: View {
 }
 
 private struct StockBolusPanel: View {
+    let openConnection: () -> Void
     @EnvironmentObject var app: AppModel
     @ObservedObject private var control = StockBolusController.shared
     @ObservedObject private var push = PushReceiver.shared
@@ -342,11 +343,26 @@ private struct StockBolusPanel: View {
     @State private var showSetup = true
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Bolus · stock Trio").font(DeskTheme.title)
-            Text("Uses Trio’s existing remote-control protocol. No phone patch or response-history pairing is required.")
+            Text("Send a bolus request").font(DeskTheme.title)
+            Text("Send a manually entered amount to your connected Trio app for its own safety checks.")
                 .font(DeskTheme.label).foregroundStyle(DeskTheme.muted)
-            Text("Manual amounts only. Apple acceptance and legacy replies cannot verify completed insulin delivery. Stock Trio cannot remotely cancel a bolus through this protocol.")
+            Text("Experimental: insulin delivery is not verified by TrioPC. Check the outcome in Trio on your phone. Remote cancellation is unavailable.")
                 .font(DeskTheme.label).foregroundStyle(DeskTheme.warning)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Before you review").font(DeskTheme.section)
+                Label(app.demo ? "Connect Nightscout" : (app.bolusReadingIsFresh ? "Recent glucose available" : "A recent glucose reading is required"),
+                      systemImage: !app.demo && app.bolusReadingIsFresh ? "checkmark.circle" : "circle")
+                Label(control.profile == nil ? "Find your Trio app below" : "Trio profile loaded",
+                      systemImage: control.profile == nil ? "circle" : "checkmark.circle")
+                Label(control.saved ? "Control settings saved" : "Save your control settings below",
+                      systemImage: control.saved ? "checkmark.circle" : "circle")
+                Label(control.needsPhoneReview ? "Review the previous attempt on your phone" : (control.journalAvailable ? "Check the attempt history below" : "Attempt history needs attention"),
+                      systemImage: control.needsPhoneReview || !control.journalAvailable ? "exclamationmark.circle" : "clock")
+                Text("TrioPC checks the target, credentials and attempt history again during review and sending.")
+                    .font(DeskTheme.small).foregroundStyle(DeskTheme.muted)
+                if app.demo { Button("Connect Nightscout", action: openConnection) }
+            }.font(DeskTheme.label).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(DeskTheme.accentWash, in: RoundedRectangle(cornerRadius: 10))
             DisclosureGroup("Connection and control settings", isExpanded: $showSetup) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("1. Find your phone’s Trio app").font(DeskTheme.section)
@@ -420,7 +436,7 @@ private struct StockBolusPanel: View {
                     .frame(maxWidth: 230).accessibilityLabel("Stock Trio bolus units")
                 Button(control.busy ? "Working…" : "Review bolus…") { Task { review = await control.prepare(app: app) } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(control.busy || !control.enabled || !control.saved || !control.targetVerified || control.needsPhoneReview || !control.journalAvailable)
+                    .disabled(control.busy || app.demo || !app.bolusReadingIsFresh || !control.enabled || !control.saved || !control.targetVerified || control.needsPhoneReview || !control.journalAvailable)
             }.disabled(control.busy)
             Text(control.message).font(DeskTheme.label).textSelection(.enabled)
             if !control.journalAvailable {

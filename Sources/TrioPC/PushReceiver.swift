@@ -542,6 +542,7 @@ final class StockBolusController: ObservableObject {
     private var pendingDraft: StockBolusDraft?
     private var authentication: LAContext?
     private var journal: StockBolusJournal?
+    private var attemptedJournalLoad = false
     private let sender = StockTrioBolusSender()
     private static let service = "com.fishistick.TrioPC.stock-bolus"
     private struct Configuration: Codable { let secret: String; let maximum: String; let increment: String; let keyID: String; let pem: String; let targetFingerprint: String }
@@ -557,8 +558,11 @@ final class StockBolusController: ObservableObject {
     func cancelReview() { pendingDraft = nil; authentication?.invalidate(); authentication = nil }
 
     func enter() async {
+        guard !attemptedJournalLoad else { return }
+        attemptedJournalLoad = true
         if FileManager.default.fileExists(atPath: journalURL.path) { await reloadJournal() }
     }
+    func retryJournal() async { await reloadJournal() }
     func discover(app: AppModel) async {
         guard !busy else { return }; busy = true; defer { busy = false }
         do {

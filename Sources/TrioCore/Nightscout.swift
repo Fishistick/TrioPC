@@ -21,6 +21,20 @@ public struct Glucose: Decodable, Identifiable, Sendable {
     }
 }
 
+/// Split sorted readings where the sensor history has a significant gap.
+public func glucoseSegments(_ readings: [Glucose], maximumGap: TimeInterval = 600) -> [[Glucose]] {
+    var segments: [[Glucose]] = []
+    for reading in readings {
+        if let previous = segments.last?.last,
+           reading.timestamp.timeIntervalSince(previous.timestamp) <= maximumGap {
+            segments[segments.count - 1].append(reading)
+        } else {
+            segments.append([reading])
+        }
+    }
+    return segments
+}
+
 public struct Treatment: Decodable, Identifiable, Sendable {
     public let id: String
     public let eventType: String?

@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     private var historyLedger = ResponseHistoryLedger()
     private var activeServer: String?
     private var attemptedResume = false
+    private var attemptedSecretLoad = false
     private static let historyService = "com.fishistick.TrioPC.response-history"
     private var generation = 0
     private var activeClient: NightscoutClient?
@@ -56,20 +57,23 @@ final class AppModel: ObservableObject {
     func resumeSavedConnection() async {
         guard !attemptedResume else { return }; attemptedResume = true
         guard !address.isEmpty, UserDefaults.standard.object(forKey: "nightscoutAutoConnect") as? Bool != false else { return }
-        do { secret = try Keychain.read(); await connect() }
+        attemptedSecretLoad = true
+        do { secret = try Keychain.read(); await connect(saveSecret: false) }
         catch { self.error = "Could not restore the Nightscout connection. Open Connection settings." }
     }
 
     func readSavedSecret() {
+        guard !attemptedSecretLoad else { return }
+        attemptedSecretLoad = true
         do { secret = try Keychain.read() }
         catch { self.error = error.localizedDescription }
     }
 
-    func connect() async {
+    func connect(saveSecret: Bool = true) async {
         do {
             let url = try Self.validatedURL(address)
             let client = try NightscoutClient(address: url.absoluteString, secret: secret)
-            try Keychain.save(secret)
+            if saveSecret { try Keychain.save(secret); attemptedSecretLoad = true }
             UserDefaults.standard.set(url.absoluteString, forKey: "nightscoutAddress")
             UserDefaults.standard.set(mmol, forKey: "mmol")
             UserDefaults.standard.set(true, forKey: "nightscoutAutoConnect")

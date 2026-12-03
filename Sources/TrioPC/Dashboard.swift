@@ -66,6 +66,11 @@ struct Dashboard: View {
                             Text(model.unit).foregroundStyle(DeskTheme.muted)
                         }
                         readingAge
+                        if let reading = model.latest {
+                            Text(reading.sgv < 70 ? "Below 70–180 mg/dL reference range" : (reading.sgv > 180 ? "Above 70–180 mg/dL reference range" : "Within 70–180 mg/dL reference range"))
+                                .font(DeskTheme.label)
+                                .foregroundStyle(reading.sgv < 70 || reading.sgv > 180 ? DeskTheme.warning : DeskTheme.muted)
+                        }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
@@ -136,7 +141,9 @@ private struct GlucoseChart: View {
     private var yDomain: ClosedRange<Double> {
         let values = readings.map { model.mmol ? $0.sgv / 18 : $0.sgv }
         let padding = model.mmol ? 1.0 : 18.0
-        return max(0, (values.min() ?? 0) - padding)...max(padding, (values.max() ?? padding) + padding)
+        let lower = model.mmol ? 70.0 / 18 : 70.0
+        let upper = model.mmol ? 180.0 / 18 : 180.0
+        return max(0, min(values.min() ?? lower, lower) - padding)...(max(values.max() ?? upper, upper) + padding)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -152,9 +159,22 @@ private struct GlucoseChart: View {
                     .frame(height: 190)
             } else {
                 Chart {
-                    ForEach(readings) { reading in
-                        LineMark(x: .value("Time", reading.timestamp), y: .value(model.unit, model.mmol ? reading.sgv / 18 : reading.sgv))
-                            .lineStyle(StrokeStyle(lineWidth: 2.5)).foregroundStyle(DeskTheme.accent)
+                    RectangleMark(yStart: .value("Range lower", model.mmol ? 70.0 / 18 : 70.0),
+                                  yEnd: .value("Range upper", model.mmol ? 180.0 / 18 : 180.0))
+                        .foregroundStyle(DeskTheme.accent.opacity(0.10))
+                    RuleMark(y: .value("Upper reference", model.mmol ? 180.0 / 18 : 180.0))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .foregroundStyle(DeskTheme.warning)
+                    RuleMark(y: .value("Lower reference", model.mmol ? 70.0 / 18 : 70.0))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                        .foregroundStyle(DeskTheme.warning)
+                    ForEach(Array(glucoseSegments(readings).enumerated()), id: \.offset) { index, segment in
+                        ForEach(Array(segment.enumerated()), id: \.offset) { _, reading in
+                            LineMark(x: .value("Time", reading.timestamp), y: .value(model.unit, model.mmol ? reading.sgv / 18 : reading.sgv), series: .value("Segment", index))
+                                .lineStyle(StrokeStyle(lineWidth: 2.5)).foregroundStyle(DeskTheme.accent)
+                            PointMark(x: .value("Time", reading.timestamp), y: .value(model.unit, model.mmol ? reading.sgv / 18 : reading.sgv))
+                                .symbolSize(12).foregroundStyle(DeskTheme.accent)
+                        }
                     }
                     if let last = readings.last {
                         PointMark(x: .value("Time", last.timestamp), y: .value(model.unit, model.mmol ? last.sgv / 18 : last.sgv))
@@ -172,7 +192,10 @@ private struct GlucoseChart: View {
                     .frame(height: 190)
                     .accessibilityLabel("Glucose history chart. Latest reading \(model.latest.map { model.formatted($0.sgv) } ?? "unavailable") \(model.unit).")
             }
-            Text("Glucose axis scales to the readings shown.").font(DeskTheme.small).foregroundStyle(DeskTheme.muted)
+            Text(model.mmol
+                 ? "Shaded reference range: 3.9–10.0 mmol/L (70–180 mg/dL). Gaps over 10 minutes are not connected."
+                 : "Shaded reference range: 70–180 mg/dL. Gaps over 10 minutes are not connected.")
+                .font(DeskTheme.small).foregroundStyle(DeskTheme.muted)
         }
     }
 }
@@ -357,6 +380,10 @@ private struct StockBolusPanel: View {
                     .disabled(control.busy || !control.enabled || !control.saved || !control.targetVerified || control.needsPhoneReview || !control.journalAvailable)
             }.disabled(control.busy)
             Text(control.message).font(DeskTheme.label).textSelection(.enabled)
+            if !control.journalAvailable {
+                Button("Retry loading attempt history") { Task { await control.retryJournal() } }
+                    .disabled(control.busy)
+            }
             if let attempt = control.latestAttempt {
                 Divider()
                 Text("Last local attempt: \(NSDecimalNumber(decimal: attempt.units).stringValue) U · \(attempt.createdAt.formatted())").font(DeskTheme.label)

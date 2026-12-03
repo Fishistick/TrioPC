@@ -2,6 +2,11 @@ import XCTest
 @testable import TrioCore
 
 final class ConnectivityTests: XCTestCase {
+    func testGlucoseSegmentsPreserveGaps() throws {
+        let readings = try JSONDecoder().decode([Glucose].self, from: Data(#"[{"sgv":100,"date":1000000},{"sgv":110,"date":1600000},{"sgv":120,"date":2200001}]"#.utf8))
+        XCTAssertEqual(glucoseSegments(readings).map(\.count), [2, 1])
+        XCTAssertTrue(glucoseSegments([]).isEmpty)
+    }
     func testFetchSortsReadingsAndParsesTreatments() async throws {
         let client = try NightscoutClient(address: "https://example.com", secret: "", transport: { request in
             let json = request.url!.path.contains("entries")

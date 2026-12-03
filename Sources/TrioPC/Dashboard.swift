@@ -80,6 +80,7 @@ struct Dashboard: View {
                 }
                 GlucoseChart()
             }.padding(24).deskSurface()
+            GlucoseSummaryPanel()
             treatments
         }
     }
@@ -127,6 +128,48 @@ struct Dashboard: View {
                 }
             }
             Text("History can be delayed. It does not confirm a pending command.").font(DeskTheme.small).foregroundStyle(DeskTheme.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct GlucoseSummaryPanel: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let summary = GlucoseReadingSummary(readings: model.readings, now: context.date)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Last 24 hours").font(DeskTheme.section)
+                        Text(model.demo ? "Sample readings" : "Available Nightscout readings").font(DeskTheme.label).foregroundStyle(DeskTheme.muted)
+                    }
+                    Spacer()
+                    if let summary { Text("\(summary.count) readings").font(DeskTheme.label).foregroundStyle(DeskTheme.muted) }
+                }
+                if let summary {
+                    HStack(spacing: 20) {
+                        summaryValue("Below 70", count: summary.below, total: summary.count, color: DeskTheme.warning)
+                        summaryValue("70–180", count: summary.inRange, total: summary.count, color: DeskTheme.accent)
+                        summaryValue("Above 180", count: summary.above, total: summary.count, color: DeskTheme.warning)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Average").font(DeskTheme.label).foregroundStyle(DeskTheme.muted)
+                            Text("\(model.formatted(summary.mean)) \(model.unit)").font(DeskTheme.section).monospacedDigit()
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text("Percentages count available readings, not time in range. Missing readings and gaps are excluded; this may not represent the full day. Limits shown in mg/dL; individual targets vary.")
+                        .font(DeskTheme.small).foregroundStyle(DeskTheme.muted)
+                } else {
+                    Text("No usable readings in the last 24 hours.").font(DeskTheme.label).foregroundStyle(DeskTheme.muted)
+                }
+            }.padding(24).frame(maxWidth: .infinity, alignment: .leading).deskSurface()
+        }
+    }
+
+    private func summaryValue(_ title: String, count: Int, total: Int, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title + " mg/dL").font(DeskTheme.label).foregroundStyle(DeskTheme.muted)
+            Text("\(Int((100.0 * Double(count) / Double(total)).rounded()))%")
+                .font(DeskTheme.section).foregroundStyle(color).monospacedDigit()
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

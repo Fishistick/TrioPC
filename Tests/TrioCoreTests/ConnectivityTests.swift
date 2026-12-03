@@ -2,6 +2,17 @@ import XCTest
 @testable import TrioCore
 
 final class ConnectivityTests: XCTestCase {
+    func testReadingSummaryUsesOnlyValidUniqueReadingsInWindow() throws {
+        let data = Data(#"[{"sgv":69,"date":1000000},{"sgv":70,"date":1100000},{"sgv":180,"date":1200000},{"sgv":181,"date":1300000},{"sgv":181,"date":1300000},{"sgv":20,"date":1400000},{"sgv":150,"date":2100000},{"sgv":90,"date":1500000},{"sgv":95,"date":1500000}]"#.utf8)
+        let readings = try JSONDecoder().decode([Glucose].self, from: data)
+        let summary = try XCTUnwrap(GlucoseReadingSummary(readings: readings, now: Date(timeIntervalSince1970: 2000), window: 1500))
+        XCTAssertEqual(summary.count, 4)
+        XCTAssertEqual(summary.below, 1)
+        XCTAssertEqual(summary.inRange, 2)
+        XCTAssertEqual(summary.above, 1)
+        XCTAssertEqual(summary.mean, 125)
+        XCTAssertNil(GlucoseReadingSummary(readings: readings, now: Date(timeIntervalSince1970: 5000), window: 10))
+    }
     func testGlucoseSegmentsPreserveGaps() throws {
         let readings = try JSONDecoder().decode([Glucose].self, from: Data(#"[{"sgv":100,"date":1000000},{"sgv":110,"date":1600000},{"sgv":120,"date":2200001}]"#.utf8))
         XCTAssertEqual(glucoseSegments(readings).map(\.count), [2, 1])

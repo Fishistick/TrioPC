@@ -35,6 +35,38 @@ public func glucoseSegments(_ readings: [Glucose], maximumGap: TimeInterval = 60
     return segments
 }
 
+/// A count-based summary of available readings, not an estimate of time spent in range.
+public struct GlucoseReadingSummary: Sendable {
+    public let count: Int
+    public let below: Int
+    public let inRange: Int
+    public let above: Int
+    public let mean: Double
+    public let oldest: Date
+    public let newest: Date
+
+    public init?(readings: [Glucose], now: Date, window: TimeInterval = 24 * 3600) {
+        guard window > 0 else { return nil }
+        let valid = readings.filter {
+            $0.sgv.isFinite && $0.sgv >= 39 && $0.timestamp <= now &&
+            $0.timestamp >= now.addingTimeInterval(-window)
+        }
+        // Avoid counting repeated uploads of the same timestamp as extra readings.
+        let unique = Dictionary(grouping: valid, by: \.date).values.compactMap { group -> Glucose? in
+            guard let first = group.first, group.allSatisfy({ $0.sgv == first.sgv }) else { return nil }
+            return first
+        }
+        guard !unique.isEmpty else { return nil }
+        count = unique.count
+        below = unique.filter { $0.sgv < 70 }.count
+        inRange = unique.filter { $0.sgv >= 70 && $0.sgv <= 180 }.count
+        above = unique.filter { $0.sgv > 180 }.count
+        mean = unique.reduce(0) { $0 + $1.sgv } / Double(count)
+        oldest = unique.map(\.timestamp).min()!
+        newest = unique.map(\.timestamp).max()!
+    }
+}
+
 public struct Treatment: Decodable, Identifiable, Sendable {
     public let id: String
     public let eventType: String?
